@@ -14,7 +14,7 @@ WORKDIR /srv
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-cache
 
-COPY alembic.ini ./
+COPY alembic.ini scheduler.py ./
 COPY migrations ./migrations
 COPY app ./app
 

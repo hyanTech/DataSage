@@ -48,20 +48,27 @@ def _record_failure(engine: Engine, run: dict, report: QualityReport, error: Exc
         logger.exception("L'échec de l'import n'a pas pu être enregistré")
 
 
-def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    failed = False
+def import_all(engine: Engine) -> bool:
+    """Importe toutes les sources. L'échec de l'une n'arrête pas les autres."""
+    success = True
     for source in SOURCES.values():
         try:
-            report = run_import(source, get_engine())
+            report = run_import(source, engine)
         except Exception:
             logger.exception("Import « %s » échoué", source.name)
-            failed = True
+            success = False
         else:
-            print(f"Import « {source.name} » réussi\n{report}")
-    return int(failed)
+            logger.info("Import « %s » réussi\n%s", source.name, report)
+    return success
+
+
+def configure_logging() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # Ces bibliothèques décrivent chaque requête et chaque tâche : trop bavard ici.
+    for name in ("httpx", "apscheduler"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    configure_logging()
+    sys.exit(0 if import_all(get_engine()) else 1)

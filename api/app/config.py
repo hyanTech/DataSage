@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     postgres_password: SecretStr = SecretStr("datasage")
     postgres_db: str = "datasage"
 
+    etl_interval_minutes: int = Field(default=60, ge=1)
+
     @property
     def database_url(self) -> URL:
         """URL construite par SQLAlchemy : gère les caractères spéciaux du mot de passe."""

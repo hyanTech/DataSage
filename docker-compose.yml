@@ -38,5 +38,19 @@ services:
       retries: 12
       start_period: 20s
 
+  # Même code que l'API, mais lance les imports : un au démarrage, puis toutes les heures
+  scheduler:
+    build: ./api
+    command: ["python", "scheduler.py"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    depends_on:
+      db:
+        condition: service_healthy
+    # Laisse le temps de finir un import en cours avant l'arrêt
+    stop_grace_period: 30s
+
 volumes:
   db_data:

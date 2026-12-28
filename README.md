@@ -5,7 +5,7 @@ Sa fiabilité est **mesurée** : un jeu de questions de test donne un score auto
 
 > Objectif du projet : démontrer un pipeline de données propre et une IA **encadrée et vérifiable** (le SQL n'est jamais exécuté sans contrôle).
 
-> **État : week-end 1 en cours.** L'environnement, les tables et l'import des carburants fonctionnent ; la planification, l'agent et l'interface ne sont pas encore écrits. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
+> **État : week-end 1 terminé.** La base et l'import automatique des carburants fonctionnent ; l'agent et l'interface ne sont pas encore écrits. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
 
 ---
 
@@ -191,22 +191,25 @@ Variables de `.env` (modèle dans `.env.example`). Celles du LLM et du compte de
 | `LLM_PROVIDER` | `groq`, `mistral` ou `openai` |
 | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENAI_API_KEY` | clé du fournisseur choisi (une seule suffit) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | compte propriétaire : migrations et imports |
+| `ETL_INTERVAL_MINUTES` | minutes entre deux imports automatiques, `60` par défaut |
 | `POSTGRES_PORT` | port de la base sur le PC, `5434` par défaut (DocuSure utilise `5433`) |
 | `AGENT_DB_USER`, `AGENT_DB_PASSWORD` | compte **en lecture seule** utilisé par l'agent (section 5) |
 
 ### Lancement
 
-Utilisable dès maintenant (base, API et import) :
+Utilisable dès maintenant (base, API et imports) :
 
 ```bash
 cp .env.example .env
 docker compose build
 docker compose run --rm api alembic upgrade head    # préparer la base
-docker compose up -d
-docker compose exec api python -m app.etl.run       # importer les prix (environ 10 s)
+docker compose up -d                                # le premier import démarre tout seul
+docker compose logs scheduler                       # voir le rapport de qualité
 ```
 
-L'import affiche son rapport de qualité ; il peut être relancé sans créer de doublons.
+Le service `scheduler` importe les prix au démarrage, puis toutes les heures, tant que Docker tourne.
+Pour lancer un import à la main, sans risque de doublons : `docker compose exec api python -m app.etl.run`.
+
 <http://localhost:8000/health> doit répondre `{"status":"ok","database":"ok"}`.
 
 Prévu à la fin du projet, une fois la clé du LLM renseignée dans `.env` :
@@ -241,7 +244,7 @@ uv run alembic upgrade head
 
 ## 11. Plan de réalisation (week-ends)
 
-- [ ] **Week-end 1** : Docker, schéma PostgreSQL + Alembic, ETL complet (extraction, nettoyage, upsert, historique, rapport de qualité), planification, tests de l'ETL.
+- [x] **Week-end 1** : Docker, schéma PostgreSQL + Alembic, ETL complet (extraction, nettoyage, upsert, historique, rapport de qualité), planification, tests de l'ETL.
 - [ ] **Week-end 2** : agent text-to-SQL, validateur SQL et utilisateur lecture seule, route `/ask`, journal, tests du validateur.
 - [ ] **Week-end 3** : interface Vue + graphiques, jeu de test figé + évaluation, CI, captures d'écran, vidéo de démonstration (< 1 min), section « Résultats », publication.
 
