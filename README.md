@@ -5,7 +5,7 @@ Sa fiabilité est **mesurée** : un jeu de questions de test donne un score auto
 
 > Objectif du projet : démontrer un pipeline de données propre et une IA **encadrée et vérifiable** (le SQL n'est jamais exécuté sans contrôle).
 
-> **État : en préparation.** Ce README est le cahier des charges ; le code n'est pas encore écrit. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
+> **État : week-end 1 en cours.** L'environnement est prêt (Docker, PostgreSQL, API avec `/health`, Alembic, tests) ; l'import, l'agent et l'interface ne sont pas encore écrits. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
 
 ---
 
@@ -167,7 +167,7 @@ PostgreSQL et Python n'ont pas à être installés à la main : Docker fournit l
 
 ### Configuration
 
-Variables de `.env` (modèle dans `.env.example`) :
+Variables de `.env` (modèle dans `.env.example`). Celles du LLM et du compte de l'agent seront ajoutées au week-end 2 :
 
 | Variable | Rôle |
 |---|---|
@@ -179,21 +179,47 @@ Variables de `.env` (modèle dans `.env.example`) :
 
 ### Lancement
 
-Commandes prévues, utilisables à la fin du week-end 3 :
+Utilisable dès maintenant (base et API) :
 
 ```bash
-cp .env.example .env                                # choisir LLM_PROVIDER et renseigner la clé
+cp .env.example .env
 docker compose build
-docker compose run --rm api alembic upgrade head    # créer les tables avant de démarrer le scheduler
-docker compose up -d                                # base + API + scheduler + interface
+docker compose run --rm api alembic upgrade head    # préparer la base
+docker compose up -d
+```
+
+<http://localhost:8000/health> doit répondre `{"status":"ok","database":"ok"}`.
+
+Prévu à la fin du projet, une fois la clé du LLM renseignée dans `.env` :
+
+```bash
 docker compose exec api python -m app.etl.run       # premier import
 docker compose exec api python -m eval.run_eval     # calculer les scores
 ```
 
-- Interface : <http://localhost:5173>
+- Interface (week-end 3) : <http://localhost:5173>
 - Documentation de l'API : <http://localhost:8000/docs>
 
 DocuSure utilise aussi les ports 8000 et 5173 : l'arrêter avant de lancer DataSage.
+
+### Développer
+
+La base doit tourner (`docker compose up -d db`). uv installe Python 3.12 et les dépendances :
+
+```bash
+cd api
+uv sync
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+Créer une migration après avoir modifié les tables, la relire, puis l'appliquer :
+
+```bash
+uv run alembic revision --autogenerate -m "description"
+uv run alembic upgrade head
+```
 
 ## 11. Plan de réalisation (week-ends)
 
