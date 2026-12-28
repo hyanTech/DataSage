@@ -5,7 +5,7 @@ Sa fiabilité est **mesurée** : un jeu de questions de test donne un score auto
 
 > Objectif du projet : démontrer un pipeline de données propre et une IA **encadrée et vérifiable** (le SQL n'est jamais exécuté sans contrôle).
 
-> **État : week-end 1 en cours.** L'environnement est prêt (Docker, PostgreSQL, API avec `/health`, Alembic, tests) ; l'import, l'agent et l'interface ne sont pas encore écrits. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
+> **État : week-end 1 en cours.** L'environnement, les tables et l'import des carburants fonctionnent ; la planification, l'agent et l'interface ne sont pas encore écrits. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
 
 ---
 
@@ -16,6 +16,7 @@ Sa fiabilité est **mesurée** : un jeu de questions de test donne un score auto
 - Le code d'import doit rester générique (une classe `Source` par jeu de données) pour pouvoir ajouter une autre source plus tard.
 - Une ligne par station, un couple de colonnes par carburant (`gazole_prix`, `gazole_maj`, etc.) : à transformer en une ligne par station et par carburant.
 - Coordonnées à lire dans `geom` : `latitude` et `longitude` sont du texte, multipliées par 100 000.
+- Dates à corriger : le flux les annonce en UTC (`+00:00`), mais donne l'heure de Paris.
 - Le flux donne les prix **actuels** : l'historique se construit au fil des imports. Une question sur « les 7 derniers jours » n'a donc de réponse complète qu'après 7 jours d'imports.
 
 Exemples de questions :
@@ -84,6 +85,7 @@ DataSage/
 │   │   │   └── answer.py          # phrase + tableau + type de graphique
 │   │   ├── llm/                 # base.py, groq.py, mistral.py, openai.py
 │   │   ├── db.py
+│   │   ├── models.py            # tables (SQLAlchemy)
 │   │   └── logging_store.py
 │   ├── scheduler.py             # imports planifiés
 │   ├── migrations/              # Alembic
@@ -99,6 +101,21 @@ DataSage/
 ├── .env.example
 └── README.md
 ```
+
+### Tables
+
+| Table | Contenu |
+|---|---|
+| `stations` | une ligne par station : adresse, ville, département, région, coordonnées, autoroute ou non, présente ou non dans le dernier import |
+| `current_prices` | prix en vigueur au dernier import : une ligne par station et par carburant |
+| `price_history` | tous les prix observés : une ligne par changement déclaré |
+| `etl_runs` | journal des imports : statut, dates, rapport de qualité, erreur |
+
+### Règles de l'import
+
+- **Écarté** : station sans identifiant, en double ou au code postal invalide ; prix illisible, négatif, nul ou hors de 0,40–4,00 €/L ; date absente ou dans le futur.
+- **Gardé avec une alerte** : station sans ville, sans département ou aux coordonnées invalides.
+- **Import refusé, base inchangée** : flux inaccessible, colonne manquante, import déjà en cours, ou perte de plus de la moitié des prix en base.
 
 ## 5. Règles de sécurité du SQL (à respecter strictement)
 
@@ -179,21 +196,22 @@ Variables de `.env` (modèle dans `.env.example`). Celles du LLM et du compte de
 
 ### Lancement
 
-Utilisable dès maintenant (base et API) :
+Utilisable dès maintenant (base, API et import) :
 
 ```bash
 cp .env.example .env
 docker compose build
 docker compose run --rm api alembic upgrade head    # préparer la base
 docker compose up -d
+docker compose exec api python -m app.etl.run       # importer les prix (environ 10 s)
 ```
 
+L'import affiche son rapport de qualité ; il peut être relancé sans créer de doublons.
 <http://localhost:8000/health> doit répondre `{"status":"ok","database":"ok"}`.
 
 Prévu à la fin du projet, une fois la clé du LLM renseignée dans `.env` :
 
 ```bash
-docker compose exec api python -m app.etl.run       # premier import
 docker compose exec api python -m eval.run_eval     # calculer les scores
 ```
 
