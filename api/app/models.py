@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Numeric,
     Text,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -96,3 +97,25 @@ class EtlRun(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     report: Mapped[dict | None] = mapped_column(JSONB, comment="Lignes lues, chargées, rejetées")
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class QuestionLog(Base):
+    __tablename__ = "question_logs"
+    __table_args__ = {"comment": "Journal des questions posées à l'agent"}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    question: Mapped[str] = mapped_column(Text)
+    attempts: Mapped[list[dict]] = mapped_column(
+        JSONB, comment="Requêtes proposées par l'IA, avec le motif de refus ou l'erreur"
+    )
+    sql: Mapped[str | None] = mapped_column(Text, comment="Requête réellement exécutée")
+    row_count: Mapped[int | None]
+    answer: Mapped[str | None] = mapped_column(Text)
+    refused: Mapped[bool]
+    error: Mapped[str | None] = mapped_column(Text, comment="Panne du LLM ou de la base")
+    model: Mapped[str] = mapped_column(Text)
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_usd: Mapped[float] = mapped_column(Double)
+    latency_ms: Mapped[int]

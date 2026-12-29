@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import Connection, Engine, insert
 
 from app.db import get_engine
+from app.etl.load import ImportInProgressError
 from app.etl.quality import QualityReport
 from app.etl.sources import SOURCES, Source
 from app.models import EtlRun
@@ -25,6 +26,8 @@ def run_import(source: Source, engine: Engine) -> QualityReport:
         with engine.begin() as conn:
             source.import_data(conn, raw, datetime.now(UTC), report)
             _record(conn, run, "success", report)
+    except ImportInProgressError:
+        raise  # pas un échec : l'autre import fera le travail
     except Exception as error:
         _record_failure(engine, run, report, error)
         raise

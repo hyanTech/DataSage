@@ -12,6 +12,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
 from app.etl.sources import FuelPricesSource
+from app.llm import LLMResult
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"
 
@@ -60,5 +61,31 @@ def test_engine() -> Engine:
 def engine(test_engine: Engine) -> Engine:
     """Base de test vidée avant chaque test."""
     with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE stations, current_prices, price_history, etl_runs"))
+        conn.execute(
+            text("TRUNCATE stations, current_prices, price_history, etl_runs, question_logs")
+        )
     return test_engine
+
+
+@pytest.fixture
+def agent_engine(engine: Engine) -> Engine:
+    """Compte en lecture seule de l'agent, sur la base de test."""
+    url = get_settings().agent_database_url.set(database=engine.url.database)
+    agent = create_engine(url)
+    yield agent
+    agent.dispose()
+
+
+class FakeLLM:
+    """Renvoie les réponses prévues, dans l'ordre, et garde les questions reçues."""
+
+    def __init__(self, *replies: str | Exception) -> None:
+        self.replies = list(replies)
+        self.prompts: list[str] = []
+
+    def generate(self, system: str, user: str) -> LLMResult:
+        self.prompts.append(user)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return LLMResult(reply, input_tokens=1000, output_tokens=100)

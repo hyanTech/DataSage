@@ -5,7 +5,7 @@ Sa fiabilité est **mesurée** : un jeu de questions de test donne un score auto
 
 > Objectif du projet : démontrer un pipeline de données propre et une IA **encadrée et vérifiable** (le SQL n'est jamais exécuté sans contrôle).
 
-> **État : week-end 1 terminé.** La base et l'import automatique des carburants fonctionnent ; l'agent et l'interface ne sont pas encore écrits. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
+> **État : week-end 2 terminé.** L'import automatique, l'agent et l'API fonctionnent ; l'interface et l'évaluation ne sont pas encore écrites. Ce README reste le cahier des charges. Avancement dans la [section 11](#11-plan-de-réalisation-week-ends).
 
 ---
 
@@ -82,7 +82,8 @@ DataSage/
 │   │   │   ├── sql_generator.py
 │   │   │   ├── sql_validator.py   # règles de sécurité (sqlglot)
 │   │   │   ├── executor.py        # exécution en lecture seule
-│   │   │   └── answer.py          # phrase + tableau + type de graphique
+│   │   │   ├── answer.py          # phrase + tableau + type de graphique
+│   │   │   └── pipeline.py        # enchaîne les étapes et journalise
 │   │   ├── llm/                 # base.py, groq.py, mistral.py, openai.py
 │   │   ├── db.py
 │   │   ├── models.py            # tables (SQLAlchemy)
@@ -109,7 +110,9 @@ DataSage/
 | `stations` | une ligne par station : adresse, ville, département, région, coordonnées, autoroute ou non, présente ou non dans le dernier import |
 | `current_prices` | prix en vigueur au dernier import : une ligne par station et par carburant |
 | `price_history` | tous les prix observés : une ligne par changement déclaré |
+| `daily_prices` | vue : prix en vigueur à la fin de chaque jour depuis le premier import, reconstitués à partir des changements |
 | `etl_runs` | journal des imports : statut, dates, rapport de qualité, erreur |
+| `question_logs` | journal des questions : requêtes proposées, motif de refus, requête exécutée, durée, coût |
 
 ### Règles de l'import
 
@@ -126,6 +129,14 @@ Le SQL généré par l'IA n'est **jamais** exécuté sans passer ces contrôles 
 4. Exécution avec un **utilisateur PostgreSQL en lecture seule**, dédié à l'agent.
 5. **Délai maximal** d'exécution (`statement_timeout`, 5 s).
 6. Toute requête refusée est journalisée avec le motif.
+
+Précisions sur la mise en œuvre :
+
+- **Tout ce qui n'est pas autorisé est refusé**, y compris les fonctions : `avg` ou `round` passent, `pg_sleep` ou `set_config` non.
+- **La requête exécutée est réécrite** à partir de l'analyse de `sqlglot` : ce qui est exécuté est exactement ce qui a été contrôlé.
+- **Deux barrières indépendantes** : même sans validateur, le compte de l'agent ne peut lire que `stations`, `current_prices`, `price_history` et `daily_prices`, sans rien modifier.
+- **Les chiffres viennent de la base** : l'IA écrit une phrase à trous (`{prix}`), complétée par le programme. Une phrase contenant un nombre absent de la question et de la requête est remplacée par une phrase neutre.
+- **Une seule correction** : après un refus du validateur, une erreur SQL ou une réponse illisible, l'IA a droit à un second essai.
 
 ## 6. API
 
@@ -184,7 +195,7 @@ PostgreSQL et Python n'ont pas à être installés à la main : Docker fournit l
 
 ### Configuration
 
-Variables de `.env` (modèle dans `.env.example`). Celles du LLM et du compte de l'agent seront ajoutées au week-end 2 :
+Variables de `.env` (modèle dans `.env.example`). :
 
 | Variable | Rôle |
 |---|---|
@@ -200,7 +211,7 @@ Variables de `.env` (modèle dans `.env.example`). Celles du LLM et du compte de
 Utilisable dès maintenant (base, API et imports) :
 
 ```bash
-cp .env.example .env
+cp .env.example .env                                # puis renseigner GROQ_API_KEY
 docker compose build
 docker compose run --rm api alembic upgrade head    # préparer la base
 docker compose up -d                                # le premier import démarre tout seul
@@ -212,10 +223,10 @@ Pour lancer un import à la main, sans risque de doublons : `docker compose exec
 
 <http://localhost:8000/health> doit répondre `{"status":"ok","database":"ok"}`.
 
-Prévu à la fin du projet, une fois la clé du LLM renseignée dans `.env` :
+Poser une question, depuis <http://localhost:8000/docs> (route `POST /ask`) ou en ligne de commande :
 
 ```bash
-docker compose exec api python -m eval.run_eval     # calculer les scores
+curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" -d '{"question": "Quel est le gazole le moins cher à Versailles ?"}'
 ```
 
 - Interface (week-end 3) : <http://localhost:5173>
@@ -245,7 +256,7 @@ uv run alembic upgrade head
 ## 11. Plan de réalisation (week-ends)
 
 - [x] **Week-end 1** : Docker, schéma PostgreSQL + Alembic, ETL complet (extraction, nettoyage, upsert, historique, rapport de qualité), planification, tests de l'ETL.
-- [ ] **Week-end 2** : agent text-to-SQL, validateur SQL et utilisateur lecture seule, route `/ask`, journal, tests du validateur.
+- [x] **Week-end 2** : agent text-to-SQL, validateur SQL et utilisateur lecture seule, route `/ask`, journal, tests du validateur.
 - [ ] **Week-end 3** : interface Vue + graphiques, jeu de test figé + évaluation, CI, captures d'écran, vidéo de démonstration (< 1 min), section « Résultats », publication.
 
 ## 12. À ne pas faire
@@ -261,4 +272,5 @@ Pas encore mesurés. Cette section reprendra les scores de `eval/results.md`, av
 
 ## 14. Évolutions possibles
 
+- Enregistrer `daily_prices` dans une table : avec 6 mois d'historique simulé, une question sur un carburant prend environ 2 s, mais 7 s sur tous les carburants à la fois, au-delà de la limite de 5 s.
 - Ajouter une deuxième source de données publique (nouvelle classe `Source`).

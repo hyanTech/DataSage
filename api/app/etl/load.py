@@ -59,13 +59,17 @@ class LoadError(Exception):
     """Le chargement est refusé ; la base n'est pas modifiée."""
 
 
+class ImportInProgressError(LoadError):
+    pass
+
+
 def load(
     conn: Connection, stations: pd.DataFrame, prices: pd.DataFrame, report: QualityReport
 ) -> None:
     """Charge tout dans la transaction de l'appelant : en cas d'erreur, rien n'est gardé."""
     # Verrou libéré tout seul à la fin de la transaction
     if not conn.scalar(text("SELECT pg_try_advisory_xact_lock(:id)"), {"id": LOCK_ID}):
-        raise LoadError("Un autre import est déjà en cours")
+        raise ImportInProgressError("Un autre import est déjà en cours")
     _check_volume(conn, len(prices))
 
     # Tables temporaires : PostgreSQL compare ensuite les données en une seule requête.
